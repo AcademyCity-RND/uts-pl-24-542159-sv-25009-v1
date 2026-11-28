@@ -5,7 +5,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import CountdownTimer from '../components/CountdownTimer.vue'
 import BaseModal from '../components/BaseModal.vue'
 import { useAuthStore } from '../stores/auth'
-import type { LostItem, ApiResponse } from '../types/api'
+import type { LostItem, ApiResponse, ItemWatch, WatchListResponse } from '../types/api'
 
 const authStore = useAuthStore()
 
@@ -24,8 +24,21 @@ const claimLoading = ref(false)
 const claimError = ref('')
 const actionLoading = ref(false)
 
+// Pantauan Barang (P11b)
+const watches = ref<ItemWatch[]>([])
+const watchCount = ref(0)
+const watchMaxLimit = ref(3)
+const watchNote = ref('')
+const watchLoading = ref(false)
+const watchError = ref('')
+
 const isOwner = computed(() => {
   return !!authStore.currentUser && item.value?.user_id === authStore.currentUser.id
+})
+
+const currentWatch = computed(() => {
+  if (!item.value) return null
+  return watches.value.find(w => w.lost_item_id === item.value?.id) ?? null
 })
 
 async function fetchItemDetail() {
@@ -134,11 +147,72 @@ async function handleRepostItem() {
   }
 }
 
+// Ambil Daftar Pantauan Pengguna (P11b)
+async function fetchWatches() {
+  if (!authStore.isAuthenticated) {
+    watches.value = []
+    watchCount.value = 0
+    return
+  }
+
+  try {
+    const response = await api.get<WatchListResponse>('/watches')
+    watches.value = response.data.data || []
+    watchCount.value = response.data.meta?.count ?? watches.value.length
+    watchMaxLimit.value = response.data.meta?.max_limit ?? 3
+  } catch {
+    // Abaikan kegagalan awal agar tidak mengganggu tampilan detail utama
+  }
+}
+
+// Tambah Pantauan Barang (P11b)
+async function submitWatch() {
+  if (!item.value) return
+  watchLoading.value = true
+  watchError.value = ''
+  actionSuccessMessage.value = ''
+
+  try {
+    const payload = watchNote.value.trim() ? { note: watchNote.value.trim() } : {}
+    await api.post(`/items/${item.value.id}/watch`, payload)
+    watchNote.value = ''
+    actionSuccessMessage.value = 'Barang berhasil ditambahkan ke daftar pantauan Anda.'
+    await fetchWatches()
+  } catch (error: unknown) {
+    const err = error as ApiErrorDetail
+    watchError.value = err.message || 'Gagal menambahkan barang ke daftar pantauan.'
+  } finally {
+    watchLoading.value = false
+  }
+}
+
+// Hapus Pantauan Barang (P11b)
+async function removeWatch() {
+  if (!item.value) return
+  watchLoading.value = true
+  watchError.value = ''
+  actionSuccessMessage.value = ''
+
+  try {
+    await api.delete(`/items/${item.value.id}/watch`)
+    actionSuccessMessage.value = 'Barang berhasil dihapus dari daftar pantauan Anda.'
+    await fetchWatches()
+  } catch (error: unknown) {
+    const err = error as ApiErrorDetail
+    watchError.value = err.message || 'Gagal menghapus barang dari daftar pantauan.'
+  } finally {
+    watchLoading.value = false
+  }
+}
+
 onMounted(async () => {
   if (authStore.token && !authStore.currentUser) {
     await authStore.fetchCurrentUser()
   }
-  fetchItemDetail()
+  await fetchItemDetail()
+  if (authStore.isAuthenticated) {
+    await fetchWatches()
+  }
 })
 </script>
 
@@ -229,6 +303,55 @@ onMounted(async () => {
             >
               🤝 Saya Menemukan / Klaim Barang Ini
             </button>
+
+            <!-- Panel Pantauan Barang (P11b: Khusus User Login bukan Pemilik) -->
+            <div
+              v-if="authStore.isAuthenticated && !isOwner && item.status === 'approved' && !item.is_expired"
+              class="watch-panel"
+            >
+              <div class="watch-panel-header">
+                <span class="watch-panel-title">⭐ Pantauan Pribadi</span>
+                <span class="watch-panel-quota">Kuota: {{ watchCount }}/{{ watchMaxLimit }}</span>
+              </div>
+
+              <div v-if="watchError" class="alert-danger-banner watch-error-banner">
+                {{ watchError }}
+              </div>
+
+              <template v-if="currentWatch">
+                <p class="watch-active-status">★ Sedang Dipantau ({{ watchCount }}/{{ watchMaxLimit }})</p>
+                <p v-if="currentWatch.note" class="watch-saved-note">
+                  Catatan: {{ currentWatch.note }}
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  :disabled="watchLoading"
+                  @click="removeWatch"
+                >
+                  {{ watchLoading ? 'Menghapus...' : 'Hapus Pantauan' }}
+                </button>
+              </template>
+
+              <template v-else>
+                <input
+                  v-model="watchNote"
+                  type="text"
+                  class="form-input"
+                  maxlength="150"
+                  placeholder="Catatan pribadi opsional (maks. 150 karakter)..."
+                  aria-label="Catatan pantauan barang"
+                />
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  :disabled="watchLoading"
+                  @click="submitWatch"
+                >
+                  {{ watchLoading ? 'Menyimpan...' : `⭐ Pantau Barang (${watchCount}/${watchMaxLimit})` }}
+                </button>
+              </template>
+            </div>
 
             <!-- Aksi Khusus Pemilik Barang -->
             <template v-if="isOwner">
@@ -516,5 +639,52 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Watchlist Panel (P11b) */
+.watch-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.watch-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.watch-panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.watch-panel-quota {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.watch-error-banner {
+  margin-bottom: 0;
+}
+
+.watch-active-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.watch-saved-note {
+  font-size: 13px;
+  color: var(--color-muted);
+  word-break: break-word;
 }
 </style>

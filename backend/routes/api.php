@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ItemController;
 use App\Http\Controllers\Api\ItemReportController;
+use App\Http\Controllers\Api\ItemWatchController;
 use App\Http\Controllers\Api\PublicItemController;
 use App\Http\Controllers\HealthController;
 use Illuminate\Http\Request;
@@ -44,4 +45,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/items/{id}/report', [ItemReportController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/item-reports', [ItemReportController::class, 'index']);
     Route::patch('/item-reports/{id}/status', [ItemReportController::class, 'updateStatus']);
+
+    // Pantauan Barang / Watchlist (P11b)
+    Route::get('/watches', [ItemWatchController::class, 'index']);
+    Route::post('/items/{id}/watch', [ItemWatchController::class, 'store']);
+    Route::delete('/items/{id}/watch', [ItemWatchController::class, 'destroy']);
 });

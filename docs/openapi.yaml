@@ -1,0 +1,275 @@
+openapi: 3.0.3
+info:
+  title: JejakBarang API — Fitur Pantauan Barang (Watchlist)
+  version: 1.1.0
+  description: Kontrak API resmi untuk fitur Pantauan Barang (P11b) pada aplikasi JejakBarang.
+
+servers:
+  - url: http://localhost:8000
+    description: Backend Laravel / FrankenPHP lokal & Docker
+  - url: http://localhost
+    description: Reverse proxy Nginx Frontend
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    WatchLostItemSummary:
+      type: object
+      required:
+        - id
+        - user_id
+        - item_name
+        - category
+        - location
+        - status
+        - is_expired
+        - remaining_seconds
+      properties:
+        id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 2
+        item_name:
+          type: string
+          example: Laptop ASUS ROG Zephyrus G14
+        category:
+          type: string
+          enum: [lost, found]
+          example: lost
+        location:
+          type: string
+          example: Perpustakaan Pusat Lantai 2
+        status:
+          type: string
+          enum: [pending, approved, rejected, resolve_requested, resolved]
+          example: approved
+        image_path:
+          type: string
+          nullable: true
+          example: lost_items/laptop.svg
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_expired:
+          type: boolean
+          example: false
+        remaining_seconds:
+          type: integer
+          example: 244800
+
+    ItemWatch:
+      type: object
+      required:
+        - id
+        - user_id
+        - lost_item_id
+        - note
+        - created_at
+        - updated_at
+        - lost_item
+      properties:
+        id:
+          type: integer
+          example: 10
+        user_id:
+          type: integer
+          example: 3
+        lost_item_id:
+          type: integer
+          example: 1
+        note:
+          type: string
+          maxLength: 150
+          nullable: true
+          example: Sudah dicek ke meja sirkulasi lantai 2
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        lost_item:
+          $ref: '#/components/schemas/WatchLostItemSummary'
+
+    WatchCreateRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 150
+          nullable: true
+          example: Tanya ulang besok pagi ke pos satpam
+
+    ErrorResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          example: Barang dengan status saat ini tidak dapat dipantau.
+
+    ValidationErrorResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          example: Maksimal hanya dapat memantau 3 barang sekaligus.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+paths:
+  /api/watches:
+    get:
+      summary: Mengambil daftar pantauan barang milik pengguna yang sedang login
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Daftar pantauan berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - data
+                  - meta
+                properties:
+                  message:
+                    type: string
+                    example: Daftar pantauan barang berhasil diambil.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemWatch'
+                  meta:
+                    type: object
+                    required:
+                      - count
+                      - max_limit
+                    properties:
+                      count:
+                        type: integer
+                        example: 2
+                      max_limit:
+                        type: integer
+                        example: 3
+        '401':
+          description: Token tidak ada atau tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/items/{id}/watch:
+    post:
+      summary: Menambahkan barang ke daftar pantauan pengguna (maksimal 3 aktif)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WatchCreateRequest'
+      responses:
+        '201':
+          description: Barang berhasil ditambahkan ke daftar pantauan
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - data
+                properties:
+                  message:
+                    type: string
+                    example: Barang berhasil ditambahkan ke daftar pantauan.
+                  data:
+                    $ref: '#/components/schemas/ItemWatch'
+        '401':
+          description: Token tidak ada atau tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Barang tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Barang sudah dipantau sebelumnya, belum berstatus approved, atau sudah kedaluwarsa (>72 jam)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Kuota 3 pantauan penuh, memantau barang milik sendiri, atau catatan melebihi 150 karakter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+
+    delete:
+      summary: Menghapus barang dari daftar pantauan pengguna
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Barang berhasil dihapus dari daftar pantauan
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                properties:
+                  message:
+                    type: string
+                    example: Barang berhasil dihapus dari daftar pantauan.
+        '401':
+          description: Token tidak ada atau tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Barang tidak ditemukan atau tidak sedang dipantau oleh pengguna
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

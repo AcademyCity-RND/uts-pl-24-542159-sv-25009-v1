@@ -65,6 +65,40 @@ export interface ItemReport {
   updated_at?: string
 }
 
+// Struktur respons pantauan barang (P11b)
+export interface WatchLostItemSummary {
+  id: number
+  user_id: number
+  item_name: string
+  category: ItemCategory
+  location: string
+  status: ItemStatus
+  image_path?: string | null
+  approved_at?: string | null
+  expires_at?: string | null
+  is_expired: boolean
+  remaining_seconds: number
+}
+
+export interface ItemWatch {
+  id: number
+  user_id: number
+  lost_item_id: number
+  note: string | null
+  created_at?: string
+  updated_at?: string
+  lost_item?: WatchLostItemSummary | null
+}
+
+export interface WatchListResponse {
+  message?: string
+  data: ItemWatch[]
+  meta: {
+    count: number
+    max_limit: number
+  }
+}
+
 // Struktur respons baku backend Laravel (tanpa wrapper properti success di root)
 export interface ApiResponse<T> {
   message?: string
