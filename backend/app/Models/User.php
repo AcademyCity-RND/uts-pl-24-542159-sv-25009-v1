@@ -78,4 +78,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(ItemReport::class, 'reporter_user_id');
     }
+
+    /**
+     * Relasi ke daftar pantauan barang milik pengguna ini.
+     */
+    public function itemWatches()
+    {
+        return $this->hasMany(ItemWatch::class, 'user_id');
+    }
 }
