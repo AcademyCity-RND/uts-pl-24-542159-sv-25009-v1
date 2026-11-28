@@ -67,6 +67,14 @@ class LostItem extends Model
     }
 
     /**
+     * Relasi ke daftar pantauan pengguna atas barang ini.
+     */
+    public function watches()
+    {
+        return $this->hasMany(ItemWatch::class, 'lost_item_id');
+    }
+
+    /**
      * Accessor: Waktu kedaluwarsa pasif barang (approved_at + 72 jam) format ISO 8601.
      */
     public function getExpiresAtAttribute(): ?string

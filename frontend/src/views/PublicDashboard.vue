@@ -2,12 +2,23 @@
 import { ref, computed, onMounted } from 'vue'
 import api, { type ApiErrorDetail } from '../services/api'
 import CardItem from '../components/CardItem.vue'
-import type { LostItem, PaginatedResponse } from '../types/api'
+import { useAuthStore } from '../stores/auth'
+import type { LostItem, PaginatedResponse, ItemWatch, WatchListResponse } from '../types/api'
+
+const authStore = useAuthStore()
 
 const items = ref<LostItem[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 const isNetworkError = ref(false)
+
+// State Pantauan Barang (P11b)
+const watches = ref<ItemWatch[]>([])
+const watchCount = ref(0)
+const watchMaxLimit = ref(3)
+const watchLoading = ref(false)
+const watchError = ref('')
+const removingWatchId = ref<number | null>(null)
 
 // Filter & Search State
 const searchQuery = ref('')
@@ -48,8 +59,47 @@ const filteredItems = computed(() => {
   })
 })
 
+async function fetchWatches() {
+  if (!authStore.isAuthenticated) {
+    watches.value = []
+    watchCount.value = 0
+    return
+  }
+
+  watchLoading.value = true
+  watchError.value = ''
+  try {
+    const response = await api.get<WatchListResponse>('/watches')
+    watches.value = response.data.data || []
+    watchCount.value = response.data.meta?.count ?? watches.value.length
+    watchMaxLimit.value = response.data.meta?.max_limit ?? 3
+  } catch (error: unknown) {
+    const err = error as ApiErrorDetail
+    watchError.value = err.message || 'Gagal memuat daftar pantauan Anda.'
+  } finally {
+    watchLoading.value = false
+  }
+}
+
+async function removeWatch(lostItemId: number) {
+  removingWatchId.value = lostItemId
+  watchError.value = ''
+  try {
+    await api.delete(`/items/${lostItemId}/watch`)
+    await fetchWatches()
+  } catch (error: unknown) {
+    const err = error as ApiErrorDetail
+    watchError.value = err.message || 'Gagal melepas pantauan barang.'
+  } finally {
+    removingWatchId.value = null
+  }
+}
+
 onMounted(() => {
   fetchPublicItems()
+  if (authStore.isAuthenticated) {
+    fetchWatches()
+  }
 })
 </script>
 
@@ -106,6 +156,53 @@ onMounted(() => {
           >
             🟢 Ditemukan
           </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel Ringkas Pantauan Saya (Khusus User Login — P11b) -->
+    <section v-if="authStore.isAuthenticated" class="watchlist-section" aria-label="Pantauan Saya">
+      <div class="watchlist-header">
+        <h2 class="watchlist-title">⭐ Pantauan Saya ({{ watchCount }}/{{ watchMaxLimit }})</h2>
+        <span class="watchlist-hint">Maksimal 3 barang aktif sekaligus</span>
+      </div>
+
+      <div v-if="watchError" class="watchlist-error">{{ watchError }}</div>
+
+      <div v-if="watchLoading" class="watchlist-empty">
+        Memuat daftar pantauan...
+      </div>
+
+      <div v-else-if="watches.length === 0" class="watchlist-empty">
+        Belum ada barang yang dipantau. Buka detail barang milik pengguna lain lalu klik <strong>Pantau Barang</strong>.
+      </div>
+
+      <div v-else class="watchlist-grid">
+        <div v-for="watch in watches" :key="watch.id" class="watchlist-card">
+          <div class="watchlist-card-top">
+            <span :class="['badge', watch.lost_item?.category === 'lost' ? 'badge-lost' : 'badge-found']">
+              {{ watch.lost_item?.category === 'lost' ? 'Barang Hilang' : 'Barang Temuan' }}
+            </span>
+            <span class="watchlist-location">{{ watch.lost_item?.location || '-' }}</span>
+          </div>
+
+          <h3 class="watchlist-item-name">{{ watch.lost_item?.item_name || `Barang #${watch.lost_item_id}` }}</h3>
+
+          <p v-if="watch.note" class="watchlist-note">Catatan: {{ watch.note }}</p>
+
+          <div class="watchlist-card-actions">
+            <a :href="`/detail?id=${watch.lost_item_id}`" class="watchlist-detail-link">
+              Detail &rarr;
+            </a>
+            <button
+              type="button"
+              class="btn btn-danger watchlist-remove-btn"
+              :disabled="removingWatchId === watch.lost_item_id"
+              @click="removeWatch(watch.lost_item_id)"
+            >
+              {{ removingWatchId === watch.lost_item_id ? 'Melepas...' : 'Lepas' }}
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -396,5 +493,128 @@ onMounted(() => {
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
+}
+
+/* Watchlist Section (P11b) */
+.watchlist-section {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-8);
+  box-shadow: var(--shadow-card);
+}
+
+.watchlist-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.watchlist-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.watchlist-hint {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.watchlist-error {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-danger);
+  background-color: rgba(185, 28, 28, 0.08);
+  color: var(--color-danger);
+  font-size: 13px;
+  margin-bottom: var(--space-3);
+}
+
+.watchlist-empty {
+  font-size: 13px;
+  color: var(--color-muted);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-soft);
+}
+
+.watchlist-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .watchlist-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.watchlist-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background-color: var(--color-surface-soft);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.watchlist-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.watchlist-location {
+  font-size: 12px;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watchlist-item-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.watchlist-note {
+  font-size: 12px;
+  color: var(--color-muted);
+  word-break: break-word;
+}
+
+.watchlist-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.watchlist-detail-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.watchlist-detail-link:hover {
+  text-decoration: underline;
+}
+
+.watchlist-remove-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 12px;
 }
 </style>
