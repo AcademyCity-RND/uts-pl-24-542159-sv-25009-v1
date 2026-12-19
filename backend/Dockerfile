@@ -1,48 +1,62 @@
-FROM dunglas/frankenphp:php8.3-bookworm
-
-# Pastikan curl terinstal untuk container health check
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install ekstensi PHP yang dibutuhkan Laravel: pdo_mysql, gd, intl, zip, opcache
-RUN install-php-extensions \
-    pdo_mysql \
-    gd \
-    intl \
-    zip \
-    opcache \
-    @composer
+# ==========================================
+# Multi-Stage Dockerfile Backend — JejakBarang
+# Stage 1: Install Dependensi Composer (Produksi)
+# ==========================================
+FROM composer:2.11.4 AS vendor
 
 WORKDIR /app
 
-# Salin konfigurasi Caddyfile untuk FrankenPHP
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist --ignore-platform-reqs
+
+COPY . /app
+RUN composer dump-autoload --optimize --no-dev --no-scripts
+
+# ==========================================
+# Stage 2: Runtime FrankenPHP Alpine Non-Root
+# ==========================================
+FROM dunglas/frankenphp:1.14.2-php8.3-alpine
+
+# Gunakan mirror dl-cdn Alpine yang stabil dan pasang hanya ekstensi produksi yang dibutuhkan
+RUN sed -i 's|https://cdn.alpinelinux.org|https://dl-cdn.alpinelinux.org/alpine|' /etc/apk/repositories \
+    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql \
+    && apk del .build-deps
+
+# Buat user & group non-root deterministik (UID/GID 1000)
+RUN addgroup -g 1000 -S appgroup \
+    && adduser -u 1000 -S -G appgroup appuser
+
+WORKDIR /app
+
+# Salin konfigurasi Caddyfile untuk FrankenPHP dan skrip entrypoint
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 RUN chmod +x /usr/local/bin/docker-entrypoint
 
-# Layer Caching: Salin file dependensi Composer terlebih dahulu
-COPY composer.json composer.lock ./
+# Salin kode aplikasi dan hasil vendor dari Stage 1 dengan kepemilikan non-root
+COPY --chown=appuser:appgroup . /app
+COPY --from=vendor --chown=appuser:appgroup /app/vendor /app/vendor
 
-# Instal dependensi composer produksi
-RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist --optimize-autoloader
-
-# Salin seluruh kode aplikasi Laravel ke container
-COPY . /app
-
-# Finalisasi dump autoloader
-RUN composer dump-autoload --optimize
-
-# Konfigurasi environment bawaan FrankenPHP
-ENV SERVER_NAME=":80"
+# Konfigurasi environment bawaan FrankenPHP (port non-privileged 8080)
+ENV SERVER_NAME=":8080"
 ENV APP_ENV="production"
 ENV FRANKENPHP_CONFIG="worker ./public/index.php"
 
-# Atur permission direktori storage dan cache
-RUN chown -R www-data:www-data /app/storage /app/bootstrap/cache \
+# Siapkan kepemilikan direktori runtime Caddy & Laravel untuk user non-root
+RUN mkdir -p /data/caddy /config/caddy \
+        /app/storage/framework/cache \
+        /app/storage/framework/sessions \
+        /app/storage/framework/views \
+        /app/storage/logs \
+        /app/bootstrap/cache \
+    && chown -R appuser:appgroup /app /data/caddy /config/caddy \
+    && rm -f /app/bootstrap/cache/*.php \
     && chmod -R 775 /app/storage /app/bootstrap/cache
 
-EXPOSE 80 443 443/udp
+USER appuser
+
+EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]
 CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
