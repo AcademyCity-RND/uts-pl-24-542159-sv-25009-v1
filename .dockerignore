@@ -1,0 +1,17 @@
+.git
+.github
+.env
+.env.*
+node_modules
+backend/vendor
+backend/tests
+backend/phpunit.xml
+backend/.phpunit.result.cache
+frontend/node_modules
+frontend/dist
+frontend/.vite
+docs
+docs-uts
+postman
+roadmap.html
+*.log

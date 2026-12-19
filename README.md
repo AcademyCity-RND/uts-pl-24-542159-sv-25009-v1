@@ -43,9 +43,10 @@ Sistem akan otomatis mengatur jaringan bridge internal (`jejakbarang_network`) d
 2. **Konfigurasikan nilai rahasia di berkas `.env`:**
    Pastikan variabel kunci terisi (Anda dapat membuat kunci aplikasi dengan perintah `php artisan key:generate --show` atau generator base64):
    ```env
-   APP_KEY=base64:XwA9B9kZgH1+pD8x6a3S4D2eF7gH8jK1lM3nO5pQ7rS=
-   DB_PASSWORD=uts_password
-   DB_ROOT_PASSWORD=root_password
+   APP_KEY=base64:<hasil_php_artisan_key_generate_--show>
+   DB_PASSWORD=<isi_sandi_db_kuat>
+   DB_ROOT_PASSWORD=<isi_sandi_root_db_kuat>
+   GRAFANA_PASS=<isi_sandi_admin_grafana_kuat>
    ```
 3. **Bangun dan jalankan seluruh container stack:**
    ```bash
