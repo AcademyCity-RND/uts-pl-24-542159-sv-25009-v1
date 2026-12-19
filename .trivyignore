@@ -1,0 +1,7 @@
+# Risk-acceptance sementara untuk 3 CVE HIGH pada laravel/framework v11.57.0.
+# Alasan: Cabang Laravel 11.x sudah tidak menerima patch keamanan (perbaikan hanya tersedia
+# pada major version 12.x / 13.x yang berisiko breaking change pada aplikasi UTS/P11b).
+# Security gate exit-code: 1 tetap aktif untuk memblokir CVE CRITICAL/HIGH baru lainnya.
+CVE-2026-142610
+CVE-2026-142612
+GHSA-5vg9-5847-vvmq
