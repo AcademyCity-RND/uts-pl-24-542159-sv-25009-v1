@@ -18,15 +18,16 @@
 
 ## 3. Ringkasan Pemindaian Trivy Lokal (`CRITICAL,HIGH`, `--ignore-unfixed`)
 
-- **Lockfile (`composer.lock`):** `0 CRITICAL`, `3 HIGH` — `laravel/framework v11.57.0` (`CVE-2026-142610`, `CVE-2026-142612`, `GHSA-5vg9-5847-vvmq`; patch hanya di `12.x`/`13.x`).
-- **Lockfile (`pnpm-lock.yaml`):** `0 CRITICAL`, `1 HIGH` — `follow-redirects 1.16.1` → fixed `1.16.2` (`CVE-2026-116689`, dependensi transitif `axios`).
-- **Image `jejakbarang-backend:1.0.0` (Alpine 3.25.1):** `0 CRITICAL`, `3 HIGH` OS (`busybox`/`busybox-binsh`/`ssl_client` `1.38.0-r9` → `1.38.0-r12`, `CVE-2026-124747`), `3 HIGH` composer (sama dengan `composer.lock`), **`0` temuan pada binary `frankenphp`**.
-- **Image `jejakbarang-frontend:1.0.0` (Alpine 3.24.4):** `0 CRITICAL`, `9 HIGH` OS (`busybox`/`busybox-binsh`/`ssl_client` `1.37.0-r31` → `1.37.0-r32`/`r33`/`r35`: `CVE-2026-124747`, `CVE-2026-140044`, `CVE-2026-38754`).
+| Target | Awal | Setelah Patch | Keterangan |
+| :--- | :---: | :---: | :--- |
+| **`pnpm-lock.yaml`** | 0C / 1H | **0C / 0H** | `follow-redirects` diperbarui `1.16.1 → 1.16.3` (`CVE-2026-116689` selesai). |
+| **`jejakbarang-frontend:1.0.0`** *(Alpine 3.24.4)* | 0C / 9H | **0C / 0H** | `busybox`/`busybox-binsh`/`ssl_client` ditambal `1.37.0-r31 → r35`. |
+| **`jejakbarang-backend:1.0.0`** *(Alpine 3.25.1)* | 0C / 3H OS + 3H | **0C / 0H OS + 3H** | `busybox`/`busybox-binsh`/`ssl_client` ditambal `1.38.0-r9 → r13`; binary `frankenphp` = `0`. |
+| **`composer.lock`** *(Laravel)* | 0C / 3H | **0C / 3H** | `laravel/framework v11.57.0` (`CVE-2026-142610`, `CVE-2026-142612`, `GHSA-5vg9-5847-vvmq`); patch hanya di `12.x`/`13.x`. |
 
 ## 4. Yang Sengaja Dibiarkan & Alasannya
 
 1. **Mount `/var/run/docker.sock:ro` pada `cadvisor`:** Wajib untuk membaca metrik container (P11). Risiko dimitigasi dengan mode *read-only* (`:ro`) dan penghapusan port host `8080` sehingga hanya dapat diakses Prometheus di jaringan internal Docker.
 2. **HTTP port `80` tanpa TLS di `frontend`:** Lingkungan praktikum/lokal tanpa domain publik; pada deployment produksi, terminasi HTTPS dilakukan di *reverse proxy*/*edge* di depan container.
 3. **Kredensial akun demo di `DatabaseSeeder.php`:** Hanya dipakai untuk pengujian & demonstrasi lokal/CI (bukan akun produksi).
-4. **Upgrade `laravel/framework` 11 → 12/13 (3 HIGH Trivy):** Memerlukan *major upgrade* yang berpotensi menimbulkan *breaking change* pada aplikasi UTS; dijadwalkan sebagai pekerjaan evolusi terpisah.
-5. **Temuan `follow-redirects` (1 HIGH) & `busybox` (OS HIGH) di Trivy:** `follow-redirects` tidak dieksekusi oleh browser pada bundle statis Nginx (hanya utilitas HTTP Node.js), sedangkan fitur `wget FTP resume`/`httpd` pada `busybox` tidak digunakan/diekspos. Keduanya dicatat sebagai *follow-up* pembaruan patch dan terus dipantau lewat workflow Trivy mingguan.
+4. **Upgrade `laravel/framework` 11 → 12/13 (3 HIGH Trivy tersisa):** Memerlukan *major upgrade* yang berpotensi menimbulkan *breaking change* pada aplikasi UTS; dijadwalkan sebagai pekerjaan evolusi terpisah dan terus dipantau lewat workflow Trivy mingguan.

@@ -32,8 +32,9 @@ RUN pnpm run build
 # ==========================================
 FROM nginx:1.30.9-alpine
 
-# Hapus konfigurasi default dan siapkan Nginx untuk berjalan non-root pada port 8080
-RUN rm -rf /etc/nginx/conf.d/default.conf \
+# Hapus konfigurasi default, tambal busybox Alpine, dan siapkan Nginx non-root pada port 8080
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+    && rm -rf /etc/nginx/conf.d/default.conf \
     && sed -i 's/^user\s\+nginx;/# user nginx;/' /etc/nginx/nginx.conf \
     && sed -i 's|/run/nginx.pid|/tmp/nginx.pid|' /etc/nginx/nginx.conf \
     && mkdir -p /var/cache/nginx /tmp/nginx \

@@ -23,6 +23,9 @@ RUN sed -i 's|https://cdn.alpinelinux.org|https://dl-cdn.alpinelinux.org/alpine|
     && docker-php-ext-install -j"$(nproc)" pdo_mysql \
     && apk del .build-deps
 
+# Tambal CVE HIGH pada paket busybox bawaan Alpine
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
+
 # Buat user & group non-root deterministik (UID/GID 1000)
 RUN addgroup -g 1000 -S appgroup \
     && adduser -u 1000 -S -G appgroup appuser
