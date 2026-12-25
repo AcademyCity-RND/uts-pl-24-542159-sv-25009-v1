@@ -53,6 +53,7 @@
 | Tingkat Risiko | Alert | Sebelum (`zap-sebelum.html`) | Sesudah (`zap-sesudah.html`) | Status |
 | :--- | :--- | :---: | :---: | :--- |
 | **Medium** | `Content Security Policy (CSP) Header Not Set` | 3 | 0 | **Hilang** (diganti CSP aktif) |
+| **Medium** | `CSP: script-src unsafe-eval` | 0 | 3 | *Sengaja dipertahankan untuk runtime Vue (`new Function`)* |
 | **Medium** | `CSP: style-src unsafe-inline` | 0 | 3 | *Sengaja dipertahankan untuk CSS dinamis* |
 | **Medium** | `Missing Anti-clickjacking Header` | 3 | 0 | **Selesai** (`X-Frame-Options` + `frame-ancestors`) |
 | **Medium** | `Sub Resource Integrity Attribute Missing` | 3 | 3 | *Sengaja dibiarkan (Google Fonts dinamis)* |
@@ -71,6 +72,6 @@
 ## 4. Temuan yang Sengaja Dibiarkan & Alasannya
 
 1. **`Sub Resource Integrity Attribute Missing` (Medium):** Dipicu oleh `<link href="https://fonts.googleapis.com/css2?...">` di halaman HTML. CSS Google Fonts dikirim secara dinamis menyesuaikan *User-Agent* browser (perbedaan format font `woff2`/`ttf`), sehingga pemasangan hash SRI statis justru akan mematahkan pemuatan font pada sebagian browser.
-2. **`CSP: style-src unsafe-inline` (Medium):** Tetap diizinkan sementara pada `style-src` saja (bukan `script-src`, yang tetap ketat `'self'`) agar gaya *inline* dinamis dari komponen Vue dan Tailwind CSS tidak terblokir.
+2. **`CSP: style-src unsafe-inline` & `CSP: script-src unsafe-eval` (Medium):** Pada `style-src`, `unsafe-inline` diperlukan untuk gaya dinamis komponen Vue/Tailwind. Pada `script-src`, skrip tema *inline* sudah diamankan menggunakan hash SHA-256 (`sha256-RAO47mn55nzC1DP32BeFDLovSlo4U581uKwjC7ijcbQ=`), sedangkan `'unsafe-eval'` tetap dibutuhkan oleh bundle Vue (`main-*.js`) untuk evaluasi ekspresi internal; tanpa `'unsafe-eval'`, browser melempar `Uncaught EvalError` dan aplikasi gagal di-render.
 3. **`Cross-Origin-Embedder-Policy Header Missing or Invalid` (Low):** Tidak diaktifkan (`require-corp`) karena dapat memblokir pemuatan *stylesheet* dan font eksternal dari `fonts.googleapis.com` / `fonts.gstatic.com` yang tidak berada di *origin* yang sama.
 4. **Temuan `Informational` (`Modern Web Application` & `Storable and Cacheable Content`):** Bersifat informatif untuk menandai penggunaan aplikasi web modern (Vue) dan mekanisme *caching* aset statis `/assets/*` yang memang dibutuhkan untuk performa.
